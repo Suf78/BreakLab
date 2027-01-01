@@ -2,6 +2,8 @@
 
 Start with the [workshop](https://breaklab-three.vercel.app/) and [local setup](README.md#run-locally). Follow our [code of conduct](CODE_OF_CONDUCT.md) and use the [security channel](SECURITY.md) for sensitive reports.
 
+[Join the WhatsApp group](https://chat.whatsapp.com/J1kCN1IrLVi64zhe4EKOyc) for discussion and guidance.
+
 ## Pick one problem
 
 To give up an open issue, post `/unassign` on its own and wait for confirmation. This frees your slot and leaves any other assignees in place. It also works if a maintainer assigned you or the issue lacks the `self-assign` label.
@@ -90,8 +92,8 @@ The primary `author` stays separate and remains the only credit on Library cards
 1. [manifest.json](labs/vanishing-cart/manifest.json) names the folder ID, revision, report, difficulty, author, optional additional credits and debrief. Write three hints from symptom to logic and three possible causes with one correct ID. The cart targets `reload` and the visible quantity fields. Its example points to the fixture `twice`. Increment the revision when changes invalidate saved evidence.
 2. [view.json](labs/vanishing-cart/view.json) supplies an initial state, actions and visible fields. Reuse a supported kind (`shop`, `receipt` or `search`) and its [registered shapes](src/content/index.ts). Search deliveries use pending IDs. Keep custom controls out of lesson data.
 3. [original.js](labs/vanishing-cart/original.js) contains a deliberate logic bug. [reference.js](labs/vanishing-cart/reference.js) repairs it. Each file defines a synchronous `function step(state, action)` and returns the complete next JSON state. Use deterministic code without imports, timers, network access or shared state. Keep each source within 16 KiB.
-4. [candidates.json](labs/vanishing-cart/candidates.json) pairs each patch ID with its verdict, reason ID and teaching point. Each of the one to six candidates needs a matching source file, such as [seed.js](labs/vanishing-cart/seed.js). This patch restores one notebook regardless of what was saved.
-5. [fixtures.json](labs/vanishing-cart/fixtures.json) contains 2–15 cases with 1–20 actions each. Hand-write the full expected state after every action. Provide outcomes for the original and every candidate. Use `"pass"` for full agreement or record the first mismatch with its one-based step, field path and actual wrong value.
+4. [candidates.json](labs/vanishing-cart/candidates.json) pairs each patch ID with its verdict, reason ID and teaching point. Each of the one to six candidates needs a matching source file, such as [seed.js](labs/vanishing-cart/seed.js). This patch restores one notebook regardless of what was saved. Give every candidate a unique `title` (case-insensitive after trimming and collapsing repeated whitespace) and do not end it with `" · Reviewed"`, which the Reviewer dropdown appends after a patch is reviewed.
+5. [fixtures.json](labs/vanishing-cart/fixtures.json) contains 2–15 cases with 1–20 actions each. Hand-write the full expected state after every action. Provide outcomes for the original and every candidate. Use `"pass"` for full agreement or record the first mismatch with its one-based step, field path and actual wrong value. Give every fixture a unique `title` (case-insensitive after trimming and collapsing repeated whitespace) and do not name a case `"Full suite"` (same comparison), which is reserved for the Reviewer dropdown option that runs all fixtures.
 
 Shop views can opt into single-unit removal with a control such as `{"label":"Remove pencil","action":{"type":"remove","sku":"pencil"}}`. Use `notebook` or `pencil` and declare each control separately. At zero, leave both cart and saved quantities unchanged. Otherwise decrement only the chosen quantity and save the updated cart. See [remove-cart](labs/remove-cart) for a reload example and a two-unit counterexample.
 
@@ -249,14 +251,22 @@ State fields for a search lab:
 | `query` | string | Query set by the most recent `search` action, or `""` after `clear`. There is no typed input. |
 | `latest` | number or `null` | ID of the most recent search request, from 1 to 20, or `null` before any search and after `clear`. |
 | `pending` | array | Requests still in flight, as `{ "id": 1, "query": "ca" }` entries with unique IDs from 1 to 20. Pending requests generate delivery controls such as `{ "type": "deliver", "id": 1 }`. |
-| `results` | array | Result strings for the latest delivered request. The `fields` entry observes them with `path: "results"` and `format: "first"`. |
+| `results` | array | Result strings for the latest delivered request. The `fields` entry observes the first one with `path: "results"` and `format: "first"`, and how many there are with `path: "results.length"` and `format: "count"`. |
 
 In `step`, a `search` action sets `query` to the action's `query`, sets `latest` to the action's `id`, appends a `{ "id": ..., "query": ... }` entry to `pending`, and resets `results` to `[]`. View search controls omit `id` because the catalog generates the next sequential ID at runtime, but fixture search actions must carry explicit sequential IDs, for example `{ "type": "search", "id": 1, "query": "ca" }`. Pending requests generate delivery controls such as `{ "type": "deliver", "id": 1 }`. A `deliver` action removes the matching pending entry and only writes `results` when its ID matches `latest`, so a late response for an older query is ignored. A `clear` action resets `query`, `latest` and `results` but leaves `pending` intact, so pending requests remain deliverable after clearing and a late delivery still cannot bring results back. The fixture cases `reverse` and `cleared` cover both sequences.
+
+The count field is optional. Add it when a bug repeats or drops results after the first one, which the first result cannot show:
+
+```json
+{ "path": "results.length", "label": "Number of results", "format": "count" }
+```
+
+Testers enter a whole number for it, including `0`. A blank answer means "no result" only for the `first` field.
 
 #### Checklist for receipt and search labs
 
 1. Set `kind` to `receipt` or `search` in `view.json` and copy the state shape from the shipped lab of that kind.
-2. Declare each read-only observation under `fields` with a `path`, a `label` and a `format` of `quantity`, `rupees` or `first`. Do not add `title`, `initialState`, `valueField` or control `id` keys.
+2. Declare each read-only observation under `fields` with a `path`, a `label` and a `format` of `quantity`, `rupees`, `first` or `count`. Do not add `title`, `initialState`, `valueField` or control `id` keys.
 3. Declare every button under `controls` with a `label` and an `action` object, use the same action objects in `fixtures.json`, and handle every action type in `step` in `original.js`, `reference.js` and each candidate.
 4. Keep money in integer paise, reset `discount` when the subtotal or code changes, and give fixture search actions explicit sequential IDs while leaving `id` out of view search controls.
 5. Run the catalog validation and the lab tests before opening the pull request, and include the full state after each action in your evidence.
@@ -272,7 +282,7 @@ npm test -- src/content/catalog.test.ts -t "audit lab vanishing-cart$"
 A broken lesson stops the run with the file and field to fix. For example, `"format": "euros"` in the first field of `view.json` reports:
 
 ```text
-labs/vanishing-cart/view.json: fields[0].format: Invalid option: expected one of "quantity"|"rupees"|"first"
+labs/vanishing-cart/view.json: fields[0].format: Invalid option: expected one of "quantity"|"rupees"|"first"|"count"
 ```
 
 Positions count from zero, so `fields[0]` is the first field. Search for the wrong value, correct it and run the audit again.
